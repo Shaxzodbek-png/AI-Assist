@@ -1,0 +1,27 @@
+# Maxfiy kalitlar
+.env
+.env.*
+!.env.example
+
+# Shaxsiy ma'lumotlar (baza, sessiya, uslub, loglar) - GitHub'ga chiqmasin
+data/
+*.db
+*.db-journal
+*.sqlite
+*.session
+*.session-journal
+style_examples.json
+keywords.txt
+*.pause
+logs/
+inbox/
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Muharrir
+.vscode/
+.idea/

@@ -1,0 +1,14 @@
+requests
+python-dotenv
+pyTelegramBotAPI
+telethon
+# C3: hujjat va rasm tahlili
+pdfplumber
+pypdf
+pypdfium2
+python-docx
+python-pptx
+openpyxl
+Pillow
+# ixtiyoriy: TF-IDF uchun. Windows WDAC/Smart App Control SciPy DLL ni bloklasa, o'rnatilgan sof Python TF-IDF ishlatiladi
+scikit-learn

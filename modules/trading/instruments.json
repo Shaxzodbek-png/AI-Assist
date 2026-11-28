@@ -1,0 +1,14 @@
+{
+  "_izoh": "Lot hisoblagich (/risk) uchun jadval. O'zingiz to'ldirasiz. contract - 1 lotdagi birlik; pip - 1 pip/punkt narx o'zgarishi; base/quote - valyutalar. Hisob faqat quote=USD (pip qiymati = contract*pip) yoki base=USD (pip qiymati = contract*pip/narx, narx kerak) uchun. Brokeringiz kontrakt hajmi boshqacha bo'lsa shu yerda o'zgartiring.",
+  "EURUSD": {"contract": 100000, "pip": 0.0001, "base": "EUR", "quote": "USD"},
+  "GBPUSD": {"contract": 100000, "pip": 0.0001, "base": "GBP", "quote": "USD"},
+  "AUDUSD": {"contract": 100000, "pip": 0.0001, "base": "AUD", "quote": "USD"},
+  "NZDUSD": {"contract": 100000, "pip": 0.0001, "base": "NZD", "quote": "USD"},
+  "USDJPY": {"contract": 100000, "pip": 0.01, "base": "USD", "quote": "JPY"},
+  "USDCHF": {"contract": 100000, "pip": 0.0001, "base": "USD", "quote": "CHF"},
+  "USDCAD": {"contract": 100000, "pip": 0.0001, "base": "USD", "quote": "CAD"},
+  "XAUUSD": {"contract": 100, "pip": 0.1, "base": "XAU", "quote": "USD", "izoh": "1 lot = 100 unsiya, 1 punkt = 0.1$ narx o'zgarishi"},
+  "XAGUSD": {"contract": 5000, "pip": 0.01, "base": "XAG", "quote": "USD", "izoh": "1 lot = 5000 unsiya"},
+  "BTCUSD": {"contract": 1, "pip": 1.0, "base": "BTC", "quote": "USD", "izoh": "1 lot = 1 BTC, 1 punkt = 1$; brokerlarda farq qiladi"},
+  "ETHUSD": {"contract": 1, "pip": 1.0, "base": "ETH", "quote": "USD", "izoh": "1 lot = 1 ETH, 1 punkt = 1$; brokerlarda farq qiladi"}
+}

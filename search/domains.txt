@@ -1,0 +1,41 @@
+# Qidiruv natijalari filtri. Har qatorda bitta domen. '*' - har qanday qism (*.readthedocs.io, docs.*).
+# [spam] - butunlay olib tashlanadi; [official] - rasmiy manba, oldinga chiqariladi.
+# O'zingiz to'ldirasiz; '#' bilan boshlangan qatorlar hisobga olinmaydi.
+
+[spam]
+pinterest.com
+quora.com
+w3schools.in
+geeksforgeeks.org.in
+codegrepper.com
+answeroverflow.com
+programmerall.com
+itsmycode.com
+softwaretestinghelp.com
+techgeekbuzz.com
+
+[official]
+docs.python.org
+python.org
+pypi.org
+npmjs.com
+nodejs.org
+github.com
+gitlab.com
+*.readthedocs.io
+readthedocs.org
+docs.*
+developer.mozilla.org
+learn.microsoft.com
+kali.org
+debian.org
+ubuntu.com
+archlinux.org
+man7.org
+kernel.org
+ollama.com
+docker.com
+owasp.org
+nvd.nist.gov
+cve.mitre.org
+stackoverflow.com
