@@ -243,6 +243,8 @@ def similar_examples(text, relation=None, pronoun_=None, k=5):
             score += 0.08
         if r.get("source") in ("tahrirlandi", "o'zim"):
             score += 0.1
+        elif r.get("source") == "kuzatuv":   # egasi o'zi yozgan haqiqiy javob
+            score += 0.08
         r["proposed"] = json.loads(r.get("proposed") or "[]")
         scored.append((score, r))
     scored.sort(key=lambda x: x[0], reverse=True)

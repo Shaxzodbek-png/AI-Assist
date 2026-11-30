@@ -12,7 +12,7 @@ from core import logfile, retention, commitments, observe, assistant, verifier, 
 from search import searx
 from modules.documents import analyze as docs
 from modules.trading import chart, robot, risk, knowledge as trading
-from core.prompts import SYSTEM_PROMPT
+from core.prompts import owner_system
 from memory import db
 from core.guest import handle_guest, normalize
 from userbot import control
@@ -24,11 +24,8 @@ history = db.recent_messages(20)
 
 
 def build_system():
-    facts = db.list_facts()
-    if not facts:
-        return SYSTEM_PROMPT
-    lines = "\n".join("- " + t for _, t in facts)
-    return SYSTEM_PROMPT + "\n\nShahzodbek haqida ma'lum faktlar:\n" + lines
+    """Tizim prompt'i + bugungi sana + faktlar (har xabarda yangidan, sana doim to'g'ri)."""
+    return owner_system([t for _, t in db.list_facts()])
 
 
 def send_long(chat_id, text, reply_markup=None):

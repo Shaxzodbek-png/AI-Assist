@@ -28,14 +28,14 @@ from telethon import TelegramClient, events
 
 from config import (TG_API_ID, TG_API_HASH, TELEGRAM_TOKEN, OWNER_ID, MODEL_MAIN, MODEL_FAST,
                     USERBOT_SESSION, USERBOT_DELAY, OWNER_ACTIVE_WINDOW, CONTACT_RESET,
-                    USERBOT_MODE, TEST_USER_IDS, SOFT_REPORT_TURNS, require_data_dir)
+                    USERBOT_MODE, TEST_USER_IDS, SOFT_REPORT_TURNS, LEARN_FROM_OWNER, require_data_dir)
 from core import logfile, commitments, router, verifier
 from search import pipeline
 from core.retention import combine as rate_message
 from core.guest import (classify, is_very_personal, needs_decision, find_amount, is_refusal,
                         normalize, TEMPLATES)
-from core.llm import chat
-from core.prompts import CONVERSE_PROMPT, ANALYZE_PROMPT
+from core.llm import chat, TEMP_CHAT
+from core.prompts import TURN_ANALYZE_PROMPT, REPLY_PROMPT, ANALYZE_PROMPT
 from memory import db
 from userbot import control, store, style, guard
 
@@ -46,8 +46,13 @@ LLM_MODELS = (MODEL_MAIN, MODEL_MAIN, MODEL_FAST)  # 1 urinish + 1 qayta + tez m
 
 client = None       # run() da yaratiladi
 _pending = {}       # chat_id -> [matnlar], kutish davomida yig'iladi
+_busy = set()       # hozir javob tayyorlanayotgan chatlar: bir chatda bir vaqtda faqat bitta ishlov
 _owner_last = {}    # chat_id -> egasi o'zi oxirgi marta yozgan vaqt
 _self_sent = set()  # (chat_id, matn) - Radiuz yuborgan xabarlar, "egasi yozdi" deb sanalmaydi
+_last_in = {}       # chat_id -> (oxirgi kiruvchi matn, vaqt): egasining javobidan o'rganish uchun
+LEARN_WINDOW = 30 * 60  # egasi shu vaqt ichida javob bersa, (odam xabari -> egasi javobi) namuna bo'ladi
+LEARN_MAX_LEN = 300
+LEARN_SKIP = {"stop", "test", "pauza", "davom"}  # sinov/buyruq so'zlari namuna emas
 
 
 RULE_RE = re.compile(r"(yo'q de|ha de|rozi bo'l|rad et|berma|ber\b|de\b|deb ayt|ayt)", re.I)
@@ -80,6 +85,9 @@ def red_reason(text):
         return f"kalit so'z: {kw}"
     if is_very_personal(text):
         return "o'ta shaxsiy"
+    w = guard.sensitive_word(text)
+    if w:
+        return f"muhim shaxsiy: {w}"
     return None
 
 
@@ -129,7 +137,7 @@ def build_context(c):
     if ex:
         parts.append(
             "Shahzodbekning haqiqiy yozish uslubi (shunday qisqa va og'zaki yoz):\n"
-            + "\n".join(f"- U: \"{q}\" -> Shahzodbek: \"{a}\"" for q, a in ex)
+            + "\n".join(f"Odam: {q}\nShahzodbek: {a}\n" for q, a in ex)
             + "\nNamunalar faqat uslub uchun. Ulardagi hech qanday voqeani, joyni yoki holatni "
               "faktga aylantirma, Shahzodbek haqida bilmagan narsani to'qima.")
     if c.get("note"):
@@ -193,12 +201,52 @@ async def web_context(text):
     return GUEST_NO_SEARCH, [], f"qidiruv {d['query']!r} ishlamadi"
 
 
+MAX_SENTENCES = 2   # odam telefonda shunday yozadi: ko'pi bilan 2 gap
+CLEAN_PREFIX_RE = re.compile(r"^\s*(shahzodbek|shah|men|javob|radiuz)\s*:\s*", re.I)
+
+
+def clean_reply(text):
+    """Model javobidan ortiqchasini olib tashlaydi: tirnoq, "Shahzodbek:" boshlanishi, ko'p qator."""
+    t = (text or "").strip()
+    t = CLEAN_PREFIX_RE.sub("", t)
+    lines = [ln.strip() for ln in t.splitlines() if ln.strip()]
+    t = " ".join(lines[:2]).strip().strip('"“”«»').strip()
+    sents = re.split(r"(?<=[.!?])\s+", t)
+    return " ".join(sents[:MAX_SENTENCES]).strip()
+
+
+def llm_text(system, history):
+    """Oddiy matnli javob (suhbat temperaturasi). Xato bo'lsa bir marta qayta, keyin MODEL_FAST."""
+    errors = []
+    for model in LLM_MODELS:
+        try:
+            out = "".join(chat([{"role": "system", "content": system}] + history,
+                               model=model, temperature=TEMP_CHAT))
+            if out.strip():
+                return out
+            errors.append(f"{model}: bo'sh javob")
+        except Exception as e:
+            errors.append(f"{model}: {e}")
+            logfile.write(f"  LLM xatosi ({model}): {e}")
+    raise RuntimeError(" | ".join(errors))
+
+
 def converse(c, extra=""):
-    system = CONVERSE_PROMPT + "\n\n" + build_context(c) + ("\n\n" + extra if extra else "")
-    d, model, secs = llm_json(system, c["history"])
-    return {
-        "_model": model, "_secs": secs,
-        "reply": str(d.get("javob") or "").strip(),
+    """Ikki qadam: 1) tahlil (JSON, aniq), 2) odamga javob (oddiy matn, jonli).
+    O'ta shaxsiy mavzuda javob yozilmaydi (reply bo'sh, sensitive=True).
+    _regen(izoh) - javobni izoh bilan qayta yozdirish (himoya da'vo topsa)."""
+    t0 = time.time()
+    ctx = build_context(c) + ("\n\n" + extra if extra else "")
+    last = next((h["content"] for h in reversed(c["history"]) if h["role"] == "user"), "")
+    if guard.smalltalk_kind(last) and not guard.decision_kind(last) and not guard.sensitive_word(last):
+        # Salom-alik, "qayerdasan", "nima qilyapsan": tahlil shart emas, javob ikki baravar tezroq
+        d, model = {"maqsad_aniq": False, "maqsad": "salomlashish/suhbat", "shoshilinchlik": "past",
+                    "muhimlik": "0"}, MODEL_MAIN
+    else:
+        d, model, _ = llm_json(TURN_ANALYZE_PROMPT + "\n\n" + ctx, c["history"])
+    a = {
+        "_model": model,
+        "reply": "",
         "needs_owner": bool(d.get("aniq_javob_kerak")),
         "topic": str(d.get("mavzu") or "").strip(),
         "amount": str(d.get("summa") or "").strip(),
@@ -206,11 +254,29 @@ def converse(c, extra=""):
         "purpose": str(d.get("maqsad") or "noaniq").strip(),
         "urgency": d.get("shoshilinchlik") if d.get("shoshilinchlik") in store.URGENCY else "o'rta",
         "important": bool(d.get("muhim")),
+        "sensitive": bool(d.get("shaxsiy_muhim")),
+        "sensitive_why": str(d.get("shaxsiy_sabab") or "").strip(),
         "opinion": str(d.get("fikr") or "").strip(),
         "variants": _list(d.get("variantlar")),
         "tips": _list(d.get("takliflar")),
         "rating": d.get("muhimlik"),
     }
+    hint = ""
+    if a["needs_owner"]:
+        hint = (f"\n\nDIQQAT: odam aniq javob kutyapti ({a['topic'] or 'qaror'}). O'zing hal qilma: "
+                "rozi ham bo'lma, rad ham etma, neytral qisqa gap yoz.")
+
+    def regen(feedback=""):
+        system = REPLY_PROMPT + "\n\n" + ctx + hint
+        if feedback:
+            system += f"\n\nOLDINGI VARIANTINGDA XATO BOR: {feedback}. Shuni tuzatib, boshqacha yoz."
+        return clean_reply(llm_text(system, c["history"]))
+
+    if not a["sensitive"]:
+        a["reply"] = regen()
+    a["_regen"] = regen
+    a["_secs"] = time.time() - t0
+    return a
 
 
 def _list(v):
@@ -331,6 +397,23 @@ async def ask_relation(c, text):
 
 # ---------- asosiy oqim ----------
 
+async def chat_worker(chat_id, sender):
+    """Bitta chat uchun navbat: javob tayyorlanayotganda kelgan xabarlar kutadi va keyin birga
+    ko'riladi. Avval har bir xabar alohida jarayon ochardi: javoblar ustma-ust va takror ketardi."""
+    try:
+        while _pending.get(chat_id):
+            await process(chat_id, sender)
+    except Exception as e:
+        logfile.write(f"[ishchi] {chat_id} xato: {e}")
+    finally:
+        _busy.discard(chat_id)
+
+
+def new_messages_waiting(chat_id):
+    """Model ishlayotganda odam yana yozdimi. Unda eski javob yuborilmaydi, hammasiga birga javob beriladi."""
+    return bool(_pending.get(chat_id))
+
+
 async def process(chat_id, sender):
     await asyncio.sleep(random.uniform(*USERBOT_DELAY))
     text = "\n".join(_pending.pop(chat_id, []))
@@ -389,8 +472,20 @@ async def process(chat_id, sender):
         log("XATO", person, text, f"odamga yozilmadi; {e}")
         return
     timing = f"[{a['_model']}, {a['_secs']:.1f}s]"
+    if new_messages_waiting(chat_id):
+        log("-", person, text, f"javob yuborilmadi: odam yana yozdi, hammasiga birga javob beraman {timing}")
+        return
     rating = rate_message(text, a["rating"])
     ref = f"g{store.log_message(chat_id, 'user', text, rating)}"
+
+    # Model o'ta shaxsiy/nozik mavzu deb topdi: odamga yozilmaydi, egasiga darhol + takliflar
+    if a.get("sensitive") and not guard.smalltalk_kind(text):
+        reason = "muhim shaxsiy" + (f": {a['sensitive_why']}" if a.get("sensitive_why") else "")
+        store.update_contact(chat_id, status="javob kutilmoqda", purpose=a["purpose"],
+                             urgency=a["urgency"], reported=1)
+        await send_report(c, {**a, "urgency": "yuqori"}, "red", text, None, reason, ref=ref)
+        log("RED", person, text, f"odamga yozilmadi; sizga yuborildi ({reason}) {ref} {timing}")
+        return
 
     # Qaror kerakmi - KOD hal qiladi (pul, uchrashuv/vaqt, ha/yo'q, va'da). Oddiy gap ("Aloo", "qayerdasiz?")
     # va faktik savol (router qidirdi: "dollar kursi?") - qaror emas, kutish javobi berilmaydi.
@@ -438,6 +533,17 @@ async def process(chat_id, sender):
         # Model javobi: rad javob, Shahzodbek holati haqidagi da'vo, va'da, takror - neytral savolga almashadi
         raw = "" if refused else a["reply"]
         reply, why_s = guard.sanitize(raw, small, pr, recent, allow_promise=has_note and decision)
+        if why_s and raw and a.get("_regen"):
+            # Tayyor qolip robotdek eshitiladi: avval modelning o'ziga bir marta tuzattiramiz
+            try:
+                raw2 = await asyncio.to_thread(a["_regen"], guard.feedback(why_s))
+                reply2, why2 = guard.sanitize(raw2, small, pr, recent, allow_promise=has_note and decision)
+                if not why2 and not is_refusal(raw2):
+                    reply, why_s = reply2, ""
+                    a["reply"] = raw2
+                    logfile.write(f"  qayta yozildi ({why_s}): {raw!r} -> {raw2!r}")
+            except Exception as e:
+                logfile.write(f"  qayta yozish xatosi: {e}")
         if refused:
             how = "neytral (model rad etmoqchi edi)"
         elif why_s:
@@ -469,6 +575,9 @@ async def process(chat_id, sender):
     # Model ishlagan paytda pauza yoki egasi yozgan bo'lishi mumkin
     if control.is_paused() or owner_active(chat_id):
         log("-", person, text, f"javob yo'q (pauza yoki siz yozyapsiz) {timing}")
+        return
+    if new_messages_waiting(chat_id) and how not in ("AI shablon", "shaxsiy shablon"):
+        log("-", person, text, f"javob yuborilmadi: odam yana yozdi, hammasiga birga javob beraman {timing}")
         return
     sent = await send_parts(chat_id, parts)
     # Radiuzning oddiy javoblari ham va'da uchun tekshiriladi (kutish gaplari va shablonlar - yo'q)
@@ -552,6 +661,31 @@ async def outbox_loop():
 
 # ---------- Telegram hodisalari ----------
 
+async def learn_from_owner(event):
+    """Egasi o'zi yozgan javob: (odamning oxirgi xabari -> egasi javobi) namuna sifatida saqlanadi.
+    Keyin o'xshash holatda Radiuz shu javoblarga qarab yozadi. Faqat odam bilan shaxsiy chat,
+    30 daqiqa ichidagi javob, qisqa matn, maxfiy ma'lumotsiz."""
+    try:
+        text = (event.raw_text or "").strip()
+        last = _last_in.get(event.chat_id)
+        if not text or len(text) > LEARN_MAX_LEN or not last or time.time() - last[1] > LEARN_WINDOW:
+            return
+        if db.is_secret(text) or db.is_secret(last[0]) or text.startswith("/") \
+                or text.lower().strip(" .!") in LEARN_SKIP:
+            return
+        chat_obj = await event.get_chat()
+        if getattr(chat_obj, "bot", False) or getattr(chat_obj, "is_self", False):
+            return
+        c = store.get_contact(event.chat_id) or {}
+        eid = store.add_example("egasi o'zi javob berdi", text, "kuzatuv", guest_text=last[0],
+                                contact_id=event.chat_id, relation=c.get("relation"),
+                                pronoun_=store.pronoun(c) if c else None)
+        if eid:
+            logfile.write(f"[o'rganish] {event.chat_id}: {last[0][:60]!r} -> {text[:60]!r}")
+    except Exception as e:
+        logfile.write(f"[o'rganish] xato: {e}")
+
+
 async def on_outgoing(event):
     if not event.is_private:
         return
@@ -560,6 +694,8 @@ async def on_outgoing(event):
         _self_sent.discard(key)
         return
     _owner_last[event.chat_id] = time.time()
+    if LEARN_FROM_OWNER and event.raw_text:
+        asyncio.create_task(learn_from_owner(event))
     # Qo'lda yozgan xabaringiz: faqat va'da topilsa parcha saqlanadi (xabarning o'zi yozilmaydi)
     if event.raw_text and commitments.has_hint(event.raw_text):
         chat = await event.get_chat()
@@ -579,6 +715,7 @@ async def on_incoming(event):
         return
     if event.chat_id in (TELEGRAM_SERVICE_ID, OWNER_ID):
         return
+    _last_in[event.chat_id] = (event.raw_text.strip(), time.time())  # egasi javob bersa - namuna
     tmp = {"id": event.chat_id, "name": getattr(sender, "first_name", None),
            "username": getattr(sender, "username", None)}
     if not allowed(event.chat_id):
@@ -591,10 +728,10 @@ async def on_incoming(event):
         log("-", who(tmp), event.raw_text, "siz yozyapsiz, aralashmayman")
         return
 
-    first = event.chat_id not in _pending
     _pending.setdefault(event.chat_id, []).append(event.raw_text.strip())
-    if first:  # ketma-ket xabarlar bitta javobga birlashadi
-        asyncio.create_task(process(event.chat_id, sender))
+    if event.chat_id not in _busy:  # ketma-ket xabarlar bitta javobga birlashadi
+        _busy.add(event.chat_id)
+        asyncio.create_task(chat_worker(event.chat_id, sender))
 
 
 def run():

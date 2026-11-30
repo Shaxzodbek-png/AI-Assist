@@ -90,12 +90,37 @@ def split_parts(text):
     return parts or [text]
 
 
+# Kirill -> lotin (o'zbekcha). Shahzodbek suhbatdosh kirillda yozsa ham lotinda yozadi.
+_CYR = {"а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "yo", "ж": "j", "з": "z", "и": "i",
+        "й": "y", "к": "k", "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t",
+        "у": "u", "ф": "f", "х": "x", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "sh", "ъ": "'", "ы": "i", "ь": "",
+        "э": "e", "ю": "yu", "я": "ya", "ў": "o'", "қ": "q", "ғ": "g'", "ҳ": "h"}
+CYR_RE = re.compile("[а-яёўқғҳА-ЯЁЎҚҒҲ]")
+
+
+def to_latin(text):
+    """Kirillcha harflarni lotinga o'giradi (so'z boshidagi 'е' -> 'ye')."""
+    if not CYR_RE.search(text or ""):
+        return text
+    out = []
+    for i, ch in enumerate(text):
+        low = ch.lower()
+        if low not in _CYR:
+            out.append(ch)
+            continue
+        lat = _CYR[low]
+        if low == "е" and (i == 0 or not text[i - 1].isalpha()):
+            lat = "ye"
+        out.append(lat.capitalize() if ch.isupper() and lat else lat)
+    return "".join(out)
+
+
 def style_reply(text, rnd=random):
     """Model/kutish javobi -> 1-3 ta uslublangan xabar."""
     cfg = load()
     use_abbr = rnd.random() < float(cfg.get("qisqartma_ehtimoli", 0.4))
     out = []
-    for p in split_parts(text):
+    for p in split_parts(to_latin(text)):
         p = strip_apos(p)
         if use_abbr:
             p = abbreviate(p, cfg.get("qisqartmalar", {}))
@@ -107,7 +132,7 @@ def style_reply(text, rnd=random):
 
 def style_template(text):
     """Halollik shablonlari: faqat formatlash, ma'nosi aniq qolishi uchun qisqartma va bo'lish yo'q."""
-    return [finish(strip_apos(text))]
+    return [finish(strip_apos(to_latin(text)))]
 
 
 def is_promise_hold(text):

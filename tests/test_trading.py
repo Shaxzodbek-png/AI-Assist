@@ -295,7 +295,7 @@ class ModeTests(TmpDB):
         seen = []
         with mock.patch.object(assistant, "_critic_on", return_value=False), \
              mock.patch.object(assistant.router, "decide", return_value={"search": False, "query": "", "why": ""}), \
-             mock.patch.object(assistant, "chat", side_effect=lambda m, model=None: (seen.append(m), iter(["FVG - bo'shliq."]))[1]):
+             mock.patch.object(assistant, "chat", side_effect=lambda m, model=None, **kw: (seen.append(m), iter(["FVG - bo'shliq."]))[1]):
             ans, _ = assistant.respond("S", [], "FVG nima?", trading=True, log=lambda s: None)
             ans2, _ = assistant.respond("S", [], "salom", trading=False, log=lambda s: None)
         self.assertIn("Fair Value Gap", seen[0][0]["content"])

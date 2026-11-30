@@ -3,7 +3,7 @@ import time
 
 from config import MODEL_MAIN, MODEL_FAST
 from core import router, verifier
-from core.llm import chat
+from core.llm import chat, TEMP_CHAT
 from search import pipeline
 
 NO_SEARCH_NOTE = ("Internetdan qidirib bo'lmadi. Agar savol yangi yoki o'zgaruvchan ma'lumot haqida bo'lsa "
@@ -44,9 +44,9 @@ def respond(system, history, q, force_query=None, log=print, trading=False, rout
 
     def generate(msgs):
         try:
-            return ("".join(chat(msgs, model=MODEL_MAIN)) or "").strip()
+            return ("".join(chat(msgs, model=MODEL_MAIN, temperature=TEMP_CHAT)) or "").strip()
         except Exception:
-            return ("".join(chat(msgs, model=MODEL_FAST)) or "").strip()  # yiqilsa - chaqiruvchi ushlaydi
+            return ("".join(chat(msgs, model=MODEL_FAST, temperature=TEMP_CHAT)) or "").strip()  # yiqilsa - chaqiruvchi ushlaydi
 
     answer = generate(messages)
 

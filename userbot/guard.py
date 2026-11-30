@@ -187,3 +187,27 @@ def pick_hold(options, last_hold, holds_used, recent, rnd=random):
         return None
     opts = [h for h in options if h != last_hold and not similar(h, last_hold or "")]
     return pick_fresh(opts, recent, rnd) or (opts[0] if opts else None)
+
+
+# ---------- o'ta shaxsiy / nozik mavzular: odamga yozilmaydi, egasiga darhol ----------
+SENSITIVE_RE = re.compile(
+    r"\b(kasal\w*|doktor\w*|vrach\w*|shifokor\w*|bolnitsa\w*|bemor\w*|dori\w*|kasalxona\w*|shifoxona\w*|operatsiya\w*|reanimatsiya|vafot\w*|janoza\w*|"
+    r"taziya\w*|avariya\w*|baxtsiz hodisa|ajrash\w*|ajrim|taloq|xiyonat\w*|sevaman|sevgi\w*|"
+    r"homilador\w*|sud(ga|da|dan|ning|ya)?|prokuratura\w*|militsiya\w*|politsiya\w*|qamal\w*|jinoyat\w*|"
+    r"tahdid\w*|shantaj\w*|qorqit\w*|ozimni oldir\w*|sir aytaman|hech kimga aytma\w*)\b")
+
+
+def sensitive_word(text):
+    """Nozik mavzu so'zi (sog'liq, vafot, ajralish, sud, tahdid ...) yoki None."""
+    m = SENSITIVE_RE.search(norm(text))
+    return m.group(0) if m else None
+
+
+def feedback(why):
+    """sanitize sababi -> modelga qayta yozish uchun izoh."""
+    if why.startswith("da'vo"):
+        return ("Shahzodbekning joyi, holati, bandligi haqida da'vo yoki va'da yozding (" + why.split(":", 1)[-1].strip()
+                + "). Bularni bilmaysan: yumshoq burib, savol bilan javob ber")
+    if why == "takror":
+        return "oldingi gapingni takrorlading, boshqacha va suhbatni davom ettiradigan gap yoz"
+    return why

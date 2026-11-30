@@ -356,6 +356,55 @@ class UserbotFlowTests(TempDB):
         self.assertTrue(any("Kutish javoblari tugadi" in n for n in self.notices))
         self.assertEqual(store.last_notice(1800)["contact_id"], self.CID)
 
+    # --- 2-bosqich: ikki qadamli suhbat, qayta yozish, nozik mavzular ---
+    def test_claim_rewritten_by_model_not_template(self):
+        seen = []
+        def regen(fb):
+            seen.append(fb)
+            return "tinch, o'zing qayerdasan?"
+        out = self.say("Qayerdasan?", reply="uydaman", _regen=regen)
+        self.assertEqual(out, "tinch, ozing qayerdasan?")
+        self.assertTrue(seen and "bilmaysan" in seen[0])
+
+    def test_model_sensitive_goes_to_owner_only(self):
+        out = self.say("ahvolim yomon, gaplashishim kerak", sensitive=True, sensitive_why="kasallik")
+        self.assertEqual(out, "")
+        self.assertTrue(any("muhim shaxsiy" in n for n in self.notices))
+
+    def test_sensitive_word_goes_to_owner_only(self):
+        adv = {"_model": "fake", "_secs": 0.0, "purpose": "onasi kasal", "urgency": "yuqori",
+               "opinion": "o'zingiz qo'ng'iroq qiling", "variants": ["hozir telefon qilaman"], "tips": []}
+        with mock.patch.object(self.M, "red_advice", return_value=adv):
+            out = self.say("onam kasal bo'lib qoldi")
+        self.assertEqual(out, "")
+        self.assertTrue(any("muhim shaxsiy: kasal" in n for n in self.notices))
+
+    def test_new_message_during_generation_drops_stale_reply(self):
+        a = {"_model": "fake", "_secs": 0.0, "reply": "salom, nma gap?", "needs_owner": False, "topic": "",
+             "amount": "", "clear": False, "purpose": "noaniq", "urgency": "o'rta", "important": False,
+             "opinion": "", "variants": [], "tips": [], "rating": "0"}
+        def slow_converse(c, extra=""):
+            self.M._pending[self.CID] = ["qayerdasan"]  # model ishlayotganda odam yana yozdi
+            return a
+        self.M._pending[self.CID] = ["salom"]
+        sender = mock.Mock(first_name="Anvar", last_name=None, username=None)
+        with mock.patch.object(self.M, "converse", side_effect=slow_converse):
+            self.asyncio.run(self.M.process(self.CID, sender))
+        self.assertEqual(self.sent, [])          # eski javob ketmadi
+        self.assertEqual(self.M._pending.pop(self.CID), ["qayerdasan"])  # navbatda turibdi
+
+
+class TwoStepHelpersTests(unittest.TestCase):
+    def test_clean_reply(self):
+        from userbot.main import clean_reply
+        self.assertEqual(clean_reply('Shahzodbek: "salom, nma gap?"'), "salom, nma gap?")
+        self.assertEqual(clean_reply("salom\nqalaysan\nuchinchi qator"), "salom qalaysan")
+
+    def test_sensitive_word(self):
+        self.assertEqual(guard.sensitive_word("dadam vafot etdi"), "vafot")
+        for t in ("Aloo", "100$ berib tur", "sudak baliq", "olib qoldim"):
+            self.assertIsNone(guard.sensitive_word(t), t)
+
 
 if __name__ == "__main__":
     unittest.main()

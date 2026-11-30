@@ -1,7 +1,7 @@
 from config import SEARCH_CONFIRM
 from core import router
 from core.assistant import respond
-from core.prompts import SYSTEM_PROMPT
+from core.prompts import owner_system
 from search import searx
 from core import verifier
 from modules.trading import risk, knowledge as trading
@@ -10,11 +10,8 @@ from memory import db
 
 
 def build_system():
-    facts = db.list_facts()
-    if not facts:
-        return SYSTEM_PROMPT
-    lines = "\n".join("- " + t for _, t in facts)
-    return SYSTEM_PROMPT + "\n\nShahzodbek haqida ma'lum faktlar:\n" + lines
+    """Tizim prompt'i + bugungi sana + faktlar (har xabarda yangidan, sana doim to'g'ri)."""
+    return owner_system([t for _, t in db.list_facts()])
 
 
 history = db.recent_messages(20)

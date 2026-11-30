@@ -219,7 +219,7 @@ class AssistantTests(unittest.TestCase):
         from core import assistant
         with mock.patch.object(assistant.router, "decide", return_value=decision), \
              mock.patch.object(assistant.pipeline, "gather", return_value=gathered) as g, \
-             mock.patch.object(assistant, "chat", side_effect=lambda msgs, model=None: iter([llm_answer])) as c, \
+             mock.patch.object(assistant, "chat", side_effect=lambda msgs, model=None, **kw: iter([llm_answer])) as c, \
              mock.patch.object(assistant.verifier, "check", side_effect=lambda a: (a, {"missing": []})):
             ans, meta = assistant.respond("SYS", [], q, force, log=lambda s: None)
         return ans, meta, g, c
@@ -248,7 +248,7 @@ class AssistantTests(unittest.TestCase):
         from core import assistant
         with mock.patch.object(assistant.router, "decide") as d, \
              mock.patch.object(assistant.pipeline, "gather", return_value=([], None)) as g, \
-             mock.patch.object(assistant, "chat", side_effect=lambda msgs, model=None: iter(["x"])), \
+             mock.patch.object(assistant, "chat", side_effect=lambda msgs, model=None, **kw: iter(["x"])), \
              mock.patch.object(assistant.verifier, "check", side_effect=lambda a: (a, {})):
             assistant.respond("S", [], "ollama", force_query="ollama", log=lambda s: None)
         d.assert_not_called()

@@ -1,6 +1,6 @@
 import re
 import time
-from core.llm import chat
+from core.llm import chat, TEMP_CHAT
 from core.prompts import GUEST_PROMPT
 from config import MODEL_MAIN
 
@@ -122,6 +122,6 @@ def handle_guest(guest_id, text):
 
     st["history"].append({"role": "user", "content": text})
     messages = [{"role": "system", "content": GUEST_PROMPT}] + st["history"][-10:]
-    reply = "".join(chat(messages, model=MODEL_MAIN)).strip()
+    reply = "".join(chat(messages, model=MODEL_MAIN, temperature=TEMP_CHAT)).strip()
     st["history"].append({"role": "assistant", "content": reply})
     return {"reply": reply, "category": "oddiy", "notify": None}

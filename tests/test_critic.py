@@ -191,7 +191,7 @@ class AssistantIntegrationTests(Base):
     def test_short_answer_skips_critic(self):
         from core import assistant
         with mock.patch.object(assistant, "_critic_on", return_value=True), \
-             mock.patch.object(assistant, "chat", side_effect=lambda m, model=None: iter(["Yaxshi, rahmat!"])), \
+             mock.patch.object(assistant, "chat", side_effect=lambda m, model=None, **kw: iter(["Yaxshi, rahmat!"])), \
              mock.patch.object(assistant.verifier, "review") as rv:
             ans, _ = assistant.respond("S", [], "qalaysan", log=lambda s: None)
         rv.assert_not_called()
@@ -200,7 +200,7 @@ class AssistantIntegrationTests(Base):
     def test_off_skips_critic(self):
         from core import assistant
         with mock.patch.object(assistant, "_critic_on", return_value=False), \
-             mock.patch.object(assistant, "chat", side_effect=lambda m, model=None: iter([LONG_OK])), \
+             mock.patch.object(assistant, "chat", side_effect=lambda m, model=None, **kw: iter([LONG_OK])), \
              mock.patch.object(assistant.verifier, "review") as rv:
             assistant.respond("S", [], "saralash?", log=lambda s: None)
         rv.assert_not_called()
@@ -209,7 +209,7 @@ class AssistantIntegrationTests(Base):
         from core import assistant
         answers = iter([LONG_OK, "qayta yozilgan " + LONG_OK])
         seen = []
-        def fake_chat(msgs, model=None):
+        def fake_chat(msgs, model=None, **kw):
             seen.append(msgs)
             return iter([next(answers)])
         with mock.patch.object(assistant, "_critic_on", return_value=True), \

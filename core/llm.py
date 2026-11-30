@@ -12,12 +12,21 @@ def ping():
         return False, str(e)
 
 
-def chat(messages, model=MODEL_MAIN, fmt=None):
+# Namuna olish sozlamalari. gemma3 ning standart temperaturasi 1.0 - suhbat uchun juda "erkin".
+TEMP_CHAT = 0.6      # egasi va begonalar bilan suhbat: jonli, lekin chalkashmaydi
+TEMP_PRECISE = 0.2   # JSON, hujjat, OCR, tahlil: aniqlik muhim
+
+
+def chat(messages, model=MODEL_MAIN, fmt=None, temperature=None):
+    """temperature berilmasa: TEMP_PRECISE (aniq vazifalar). Suhbat chaqiruvlari TEMP_CHAT beradi."""
     payload = {
         "model": model,
         "messages": messages,
         "stream": True,
-        "options": {"num_ctx": NUM_CTX},
+        "options": {"num_ctx": NUM_CTX,
+                    "temperature": TEMP_PRECISE if temperature is None else temperature,
+                    "top_p": 0.9,
+                    "repeat_penalty": 1.1},
         "keep_alive": KEEP_ALIVE,
     }
     if fmt:

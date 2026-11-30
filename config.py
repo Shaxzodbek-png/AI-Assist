@@ -53,6 +53,8 @@ CONTACT_RESET = 24 * 3600       # shuncha vaqt jim bo'lgan kontakt keyingi xabar
 SOFT_REPORT_TURNS = 7           # maqsad aniq bo'lmasa ham shuncha almashinuvdan keyin hisobot
 # Xavfsizlik: "test" rejimida faqat TEST_USER_IDS dagilarga javob beriladi, "hammaga" - hammaga
 USERBOT_MODE = os.getenv("USERBOT_MODE", "test").strip().lower()
+# Egasining o'zi yozgan javoblaridan o'rganish (odam xabari -> egasi javobi namuna bo'ladi). O'chirish: LEARN_FROM_OWNER=0
+LEARN_FROM_OWNER = os.getenv("LEARN_FROM_OWNER", "1").strip().lower() in ("1", "true", "on", "yes", "ha")
 TEST_USER_IDS = {int(x) for x in os.getenv("TEST_USER_IDS", "").replace(" ", "").split(",") if x}
 
 # Modellar (1070 8 GB uchun: kichik tez, katta aniq)
